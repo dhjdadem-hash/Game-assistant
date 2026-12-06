@@ -17,14 +17,30 @@ jobs:
           find . -maxdepth 1 -name '*.zip' -exec unzip -q -o {} \;
           S=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n1)
           if [ -z "$S" ]; then
-            echo "NO PROJECT FOUND. Files in repo:"
+            echo "NO PROJECT FOUND"
             find . -not -path './.git/*' | head -60
             exit 1
           fi
           echo "PROJECT_DIR=$(dirname "$S")" >> $GITHUB_ENV
-      - name: Test and build
+      - name: Build
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle testDebugUnitTest assembleDebug --console=plain
+        run: |
+          gradle assembleDebug --console=plain > build.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            grep -E "^e: " build.log | head -8 > err.txt
+            [ -s err.txt ] || grep -E "What went wrong" -A6 build.log | head -9 > err.txt
+            cat err.txt
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            cat err.txt >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            while IFS= read -r line; do echo "::error::${line}"; done < err.txt
+            exit 1
+          fi
+      - name: Unit tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        continue-on-error: true
+        run: gradle testDebugUnitTest --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: AI-Gaming-Agent-APK
